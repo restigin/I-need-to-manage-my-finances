@@ -1,0 +1,595 @@
+<!-- 
+    APP VERSION: v4.1.1 (Bills & Nav Fix)
+    DATE: 2025-01-08
+    BASE: v4.1.0
+    
+    CHANGELOG:
+    - [x] Fix: Restored ALL missing Bill functions (openAddBillModal, saveBill, editBill, deleteBill, etc).
+    - [x] Fix: Navigation bar highlighting logic updated to ensure "Home" doesn't stay stuck as active.
+    - [x] Logic: Re-verified all modal interactions.
+    - [x] Inherits: All v4.1.0 features.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wallet App v4.1.1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 850: '#1e293b', 900: '#0f172a' }
+                    },
+                    zIndex: { '60': '60', '70': '70' }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar */
+        .scroller::-webkit-scrollbar { width: 4px; }
+        .scroller::-webkit-scrollbar-track { background: transparent; }
+        .scroller::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+        .dark .scroller::-webkit-scrollbar-thumb { background-color: #475569; }
+        
+        /* Animations */
+        .view-section { display: none; animation: fadeIn 0.2s ease-out; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Helpers */
+        .no-select { user-select: none; -webkit-user-select: none; }
+        .bill-card { transition: all 0.2s ease; }
+        .bill-card:active { transform: scale(0.98); }
+        .pie-chart { transition: background 0.5s ease; }
+        
+        /* Card Gradients */
+        .card-gradient-blue { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+        .card-gradient-dark { background: linear-gradient(135deg, #334155 0%, #0f172a 100%); }
+        
+        /* iOS Safe Area */
+        body { padding-bottom: env(safe-area-inset-bottom); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 dark:bg-slate-900 dark:text-gray-100 h-screen font-sans transition-colors duration-300 no-select">
+
+    <!-- APP CONTAINER -->
+    <div class="max-w-md mx-auto h-full bg-white dark:bg-slate-800 shadow-2xl overflow-hidden flex flex-col relative transition-colors duration-300">
+        
+        <!-- HEADER -->
+        <header class="bg-blue-600 dark:bg-blue-800 text-white p-6 pb-12 shadow-md z-10 shrink-0 rounded-b-3xl relative transition-colors duration-300">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <p class="text-blue-100 text-sm font-medium">Net Worth</p>
+                        <button onclick="togglePrivacy()" class="text-blue-200 hover:text-white focus:outline-none transition-colors">
+                            <i class="fas fa-eye" id="privacy-icon"></i>
+                        </button>
+                    </div>
+                    <h1 class="font-bold text-3xl">
+                        <span id="currency-symbol-main">₱</span><span id="display-balance">0.00</span>
+                    </h1>
+                </div>
+                <div class="flex gap-2">
+                    <div class="relative">
+                        <button onclick="toggleCurrencyDropdown()" class="bg-blue-500 hover:bg-blue-400 dark:bg-blue-700 dark:hover:bg-blue-600 p-2 px-3 rounded-lg shadow-inner flex items-center gap-2 transition-colors">
+                            <span id="current-currency-code" class="font-bold text-sm">PHP</span><i class="fas fa-chevron-down text-xs"></i>
+                        </button>
+                        <div id="currency-dropdown" class="absolute right-0 top-12 bg-white dark:bg-slate-700 text-gray-800 dark:text-gray-100 rounded-xl shadow-xl w-32 hidden overflow-hidden z-50 border border-gray-100 dark:border-slate-600">
+                            <button onclick="initiateCurrencyChange('PHP', '₱')" class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-600 text-sm font-medium border-b dark:border-slate-600 flex justify-between"><span>PHP</span><span>₱</span></button>
+                            <button onclick="initiateCurrencyChange('USD', '$')" class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-600 text-sm font-medium border-b dark:border-slate-600 flex justify-between"><span>USD</span><span>$</span></button>
+                            <button onclick="initiateCurrencyChange('EUR', '€')" class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-600 text-sm font-medium border-b dark:border-slate-600 flex justify-between"><span>EUR</span><span>€</span></button>
+                            <button onclick="initiateCurrencyChange('THB', '฿')" class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-600 text-sm font-medium flex justify-between"><span>THB</span><span>฿</span></button>
+                        </div>
+                    </div>
+                    <button onclick="toggleSettings()" class="bg-blue-500 hover:bg-blue-400 dark:bg-blue-700 dark:hover:bg-blue-600 p-2 px-3 rounded-lg shadow-inner transition-colors"><i class="fas fa-cog"></i></button>
+                </div>
+            </div>
+            
+            <!-- SUMMARY WIDGETS -->
+            <div id="header-stats" class="absolute -bottom-8 left-4 right-4 flex gap-3">
+                <div class="flex-1 bg-white dark:bg-slate-700 p-3 rounded-xl shadow-lg flex items-center gap-3 border border-gray-100 dark:border-slate-600">
+                    <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/50 flex items-center justify-center text-green-600 dark:text-green-400"><i class="fas fa-arrow-down"></i></div>
+                    <div><p class="text-xs text-gray-400 font-bold">Income</p><p class="font-bold text-gray-800 dark:text-white text-sm" id="summary-income">0.00</p></div>
+                </div>
+                <div class="flex-1 bg-white dark:bg-slate-700 p-3 rounded-xl shadow-lg flex items-center gap-3 border border-gray-100 dark:border-slate-600">
+                    <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/50 flex items-center justify-center text-red-600 dark:text-red-400"><i class="fas fa-arrow-up"></i></div>
+                    <div><p class="text-xs text-gray-400 font-bold">Expense</p><p class="font-bold text-gray-800 dark:text-white text-sm" id="summary-expense">0.00</p></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN SCROLLABLE AREA -->
+        <main class="flex-1 overflow-y-auto scroller relative bg-gray-50 dark:bg-slate-900 pt-14 pb-36">
+            
+            <!-- HOME TAB -->
+            <div id="view-home" class="view-section active p-4">
+                <div class="flex justify-between items-end mb-4 px-1">
+                    <h2 class="text-lg font-bold text-gray-700 dark:text-white">Recent Transactions</h2>
+                    <span id="history-filter-label" class="text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 px-2 py-1 rounded">All Time</span>
+                </div>
+                <div id="transaction-list" class="space-y-3 pb-8"></div>
+            </div>
+
+            <!-- ACCOUNTS TAB -->
+            <div id="view-accounts" class="view-section p-4 pb-24">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-bold text-gray-700 dark:text-white">My Accounts</h2>
+                    <div class="flex gap-2">
+                        <button onclick="openTransferModal()" class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/30 px-3 py-2 rounded-lg"><i class="fas fa-exchange-alt mr-1"></i>Transfer</button>
+                        <button onclick="openAddAccountModal()" class="text-xs font-bold text-white bg-blue-600 px-3 py-2 rounded-lg shadow"><i class="fas fa-plus mr-1"></i>New</button>
+                    </div>
+                </div>
+                <div id="accounts-list" class="space-y-4"></div>
+            </div>
+
+            <!-- ACCOUNT DETAIL VIEW -->
+            <div id="view-account-details" class="view-section p-0 pb-24">
+                <div id="acc-detail-header" class="p-6 text-white card-gradient-blue rounded-b-3xl shadow-lg relative -mt-6 pt-10 mb-4 transition-colors">
+                    <button onclick="switchTab('accounts')" class="absolute top-6 left-6 text-white/80 hover:text-white"><i class="fas fa-arrow-left text-xl"></i></button>
+                    <div class="flex justify-between items-center mt-2">
+                        <div><p class="text-xs uppercase font-bold opacity-70" id="acc-detail-type">Type</p><h2 class="text-2xl font-bold" id="acc-detail-name">Account Name</h2></div>
+                        <button onclick="openEditAccountModal()" class="bg-white/20 hover:bg-white/30 p-2 rounded-lg backdrop-blur-sm transition"><i class="fas fa-edit"></i></button>
+                    </div>
+                    <p class="text-3xl font-mono font-bold mt-2" id="acc-detail-balance">0.00</p>
+                    <div id="acc-utilization" class="hidden mt-2"><div class="flex justify-between text-xs opacity-80 mb-1"><span>Credit Used</span><span id="acc-limit-text">0 / 0</span></div><div class="h-1.5 bg-black/20 rounded-full overflow-hidden"><div id="acc-utilization-bar" class="h-full bg-white/90 rounded-full" style="width: 0%"></div></div></div>
+                    <div class="flex gap-3 mt-6">
+                        <button onclick="prefillAddTransaction('income')" id="btn-acc-add" class="flex-1 bg-white/20 hover:bg-white/30 py-2 rounded-lg text-sm font-bold backdrop-blur-sm transition"><i class="fas fa-plus mr-1"></i> Add Funds</button>
+                        <button onclick="openPayDebtModal()" id="btn-acc-pay-debt" class="hidden flex-1 bg-white/20 hover:bg-white/30 py-2 rounded-lg text-sm font-bold backdrop-blur-sm transition"><i class="fas fa-credit-card mr-1"></i> Pay Balance</button>
+                        <button onclick="prefillAddInterest()" id="btn-add-interest" class="hidden flex-1 bg-white/20 hover:bg-white/30 py-2 rounded-lg text-sm font-bold backdrop-blur-sm transition"><i class="fas fa-percent mr-1"></i> Interest</button>
+                    </div>
+                </div>
+                <div class="px-4"><h3 class="text-gray-500 dark:text-gray-400 text-sm font-bold uppercase mb-3">History</h3><div id="acc-detail-list" class="space-y-3"></div></div>
+            </div>
+
+            <!-- ADD TAB -->
+            <div id="view-add" class="view-section p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-gray-700 dark:text-white" id="form-title">New Transaction</h2>
+                    <button onclick="cancelEditMode()" id="cancel-edit-btn" class="hidden text-sm text-red-500 font-semibold px-3 py-1 rounded-lg">Cancel Edit</button>
+                </div>
+                <form onsubmit="handleTransactionSubmit(event)" class="space-y-5">
+                    <div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date</label><input type="date" id="inp-date" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:ring-2 focus:ring-blue-500 outline-none dark:text-white"></div>
+                    <div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label><div class="relative"><span class="absolute left-3 top-3 text-gray-500 dark:text-gray-400 text-lg" id="add-currency-symbol">₱</span><input type="number" step="0.01" id="inp-amount" required class="w-full pl-8 pr-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-xl font-bold font-mono text-gray-800 dark:text-white" placeholder="0.00"></div></div>
+                    <div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description</label><input type="text" id="inp-desc" oninput="detectCategory(this.value)" required class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:ring-2 focus:ring-blue-500 outline-none dark:text-white" placeholder="e.g. Uber..."></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category</label><div class="relative"><select id="inp-category" onchange="checkCustomCategory(this.value)" class="w-full px-2 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none appearance-none text-sm"></select><i class="fas fa-chevron-down absolute right-3 top-4 text-gray-400 text-xs pointer-events-none"></i></div></div>
+                        <div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Account</label><div class="relative"><select id="inp-account" class="w-full px-2 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none appearance-none text-sm"></select><i class="fas fa-chevron-down absolute right-3 top-4 text-gray-400 text-xs pointer-events-none"></i></div></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 pt-2"><button type="button" onclick="setTxType('expense')" id="btn-type-exp" class="p-3 text-center rounded-xl border border-red-500 bg-red-500 text-white shadow-md">Expense</button><button type="button" onclick="setTxType('income')" id="btn-type-inc" class="p-3 text-center rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-600 dark:text-gray-300">Income</button></div>
+                    <button type="submit" id="submit-btn" class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg mt-4 active:scale-95 transition-all">Add Transaction</button>
+                </form>
+            </div>
+
+            <!-- BILLS TAB -->
+            <div id="view-bills" class="view-section p-4 pb-24">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-bold text-gray-700 dark:text-white">Recurring Bills</h2>
+                    <button onclick="openAddBillModal()" class="text-sm font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors"><i class="fas fa-plus mr-1"></i> Add Bill</button>
+                </div>
+                <div id="bills-list" class="space-y-3"></div>
+            </div>
+
+            <!-- SUMMARY TAB -->
+            <div id="view-status" class="view-section p-6 pb-24">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-700 dark:text-white">Financial Summary</h2>
+                    <span id="summary-mode-label" class="text-xs font-semibold bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-300 px-2 py-1 rounded uppercase">Health</span>
+                </div>
+                <div id="summary-stats-container" class="grid grid-cols-1 gap-4 mb-6"></div>
+                <button onclick="toggleChart()" id="btn-show-chart" class="w-full py-4 bg-white dark:bg-slate-700 border border-gray-200 dark:border-slate-600 rounded-xl text-blue-600 dark:text-blue-400 font-bold shadow-sm hover:shadow-md transition-all mb-6 flex items-center justify-center gap-2"><i class="fas fa-chart-pie"></i> Generate Expense Chart</button>
+                <div id="chart-container" class="hidden opacity-0 transition-opacity duration-300">
+                    <div class="bg-white dark:bg-slate-700 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-600 flex flex-col items-center">
+                        <div class="relative w-48 h-48 rounded-full pie-chart shadow-inner" id="expense-pie-chart" style="background: conic-gradient(#e2e8f0 0% 100%);">
+                            <div class="absolute inset-4 bg-white dark:bg-slate-700 rounded-full flex items-center justify-center flex-col transition-colors"><span class="text-xs text-gray-400 font-bold uppercase">Total Exp</span><span class="text-lg font-bold text-gray-800 dark:text-white" id="pie-total">0.00</span></div>
+                        </div>
+                    </div>
+                    <div class="mt-6 space-y-3" id="expense-legend"></div>
+                </div>
+
+                <!-- HISTORY ARCHIVE -->
+                <div class="mt-8 border-t border-gray-200 dark:border-slate-700 pt-6">
+                    <h3 class="text-lg font-bold text-gray-700 dark:text-white mb-4">Transaction Archive</h3>
+                    <div id="archive-container" class="space-y-2"></div>
+                </div>
+            </div>
+        </main>
+
+        <!-- NAVIGATION -->
+        <nav class="bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700 flex justify-between px-2 items-center shrink-0 z-20 pb-safe shadow-[0_-5px_10px_rgba(0,0,0,0.05)] transition-colors h-16 fixed bottom-[60px] left-0 right-0 max-w-md mx-auto">
+            <button onclick="switchTab('home')" id="nav-home" class="nav-btn active flex-1 py-3 flex flex-col items-center gap-1 text-blue-600 dark:text-blue-400"><i class="fas fa-home text-lg"></i><span class="text-[10px] font-medium">Home</span></button>
+            <button onclick="switchTab('accounts')" id="nav-accounts" class="nav-btn flex-1 py-3 flex flex-col items-center gap-1 text-gray-400 dark:text-gray-500"><i class="fas fa-wallet text-lg"></i><span class="text-[10px] font-medium">Accounts</span></button>
+            <button onclick="switchTab('add')" id="nav-add" class="nav-btn flex-1 py-3 flex flex-col items-center gap-1 text-gray-400 dark:text-gray-500"><div class="w-10 h-10 -mt-5 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg flex items-center justify-center border-4 border-gray-50 dark:border-slate-800"><i class="fas fa-plus"></i></div><span class="text-[10px] font-medium mt-1">Add</span></button>
+            <button onclick="switchTab('bills')" id="nav-bills" class="nav-btn flex-1 py-3 flex flex-col items-center gap-1 text-gray-400 dark:text-gray-500"><i class="fas fa-file-invoice-dollar text-lg"></i><span class="text-[10px] font-medium">Bills</span></button>
+            <button onclick="switchTab('status')" id="nav-status" class="nav-btn flex-1 py-3 flex flex-col items-center gap-1 text-gray-400 dark:text-gray-500"><i class="fas fa-chart-bar text-lg"></i><span class="text-[10px] font-medium">Summary</span></button>
+        </nav>
+
+        <!-- TOAST -->
+        <div id="toast" class="fixed bottom-24 left-1/2 transform -translate-x-1/2 bg-gray-800 dark:bg-white text-white dark:text-gray-900 px-5 py-3 rounded-full text-sm opacity-0 transition-opacity pointer-events-none z-50 shadow-lg font-medium">Action Completed</div>
+
+        <!-- MODALS -->
+        <!-- Add Account -->
+        <div id="add-account-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="add-account-content"><h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">Add Account</h3><div class="space-y-4"><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Account Name</label><input type="text" id="acc-name" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="e.g. My Wallet"></div><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Initial Balance / Current Debt</label><input type="number" id="acc-balance" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="0.00"></div><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Account Type</label><select id="acc-type" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" onchange="toggleCreditLimitField(this.value)"><option value="cash">Cash</option><option value="ewallet">E-Wallet</option><option value="bank">Bank Account</option><option value="credit">Credit Card</option></select></div><div id="acc-limit-field" class="hidden"><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Credit Limit</label><input type="number" id="acc-limit" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="e.g. 50000"></div><div class="flex gap-3 pt-2"><button onclick="closeAddAccountModal()" class="flex-1 py-3 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 rounded-xl">Cancel</button><button onclick="saveNewAccount()" class="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl shadow">Save</button></div></div></div></div>
+
+        <!-- Edit Account Modal -->
+        <div id="edit-account-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="edit-account-content"><h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">Edit Account</h3><div class="space-y-4"><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Account Name</label><input type="text" id="edit-acc-name" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white"></div><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Current Balance</label><input type="number" id="edit-acc-balance" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white"><p class="text-xs text-gray-400 mt-1">Note: Updates balance directly.</p></div><div id="edit-acc-limit-field" class="hidden"><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Credit Limit</label><input type="number" id="edit-acc-limit" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white"></div><div class="flex gap-3 pt-2"><button onclick="closeEditAccountModal()" class="flex-1 py-3 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 rounded-xl">Cancel</button><button onclick="saveAccountEdits()" class="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl shadow">Update</button></div></div></div></div>
+
+        <!-- Pay Debt Modal -->
+        <div id="pay-debt-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="pay-debt-content"><h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">Pay Credit Card</h3><div class="space-y-4"><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pay From (Asset)</label><select id="pay-debt-source" class="w-full p-2 border rounded-lg dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm"></select></div><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label><input type="number" id="pay-debt-amount" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white font-bold text-lg" placeholder="0.00"></div><div class="flex gap-3 pt-2"><button onclick="closePayDebtModal()" class="flex-1 py-3 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 rounded-xl">Cancel</button><button onclick="confirmPayDebt()" class="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl shadow">Pay</button></div></div></div></div>
+
+        <!-- Transfer Modal -->
+        <div id="transfer-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="transfer-content"><h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">Transfer Funds</h3><div class="space-y-4"><div class="grid grid-cols-2 gap-4"><div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">From</label><select id="trans-from" class="w-full p-2 border rounded-lg dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm"></select></div><div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">To</label><select id="trans-to" class="w-full p-2 border rounded-lg dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm"></select></div></div><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label><input type="number" id="trans-amount" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white font-bold text-lg" placeholder="0.00"></div><div class="flex gap-3 pt-2"><button onclick="closeTransferModal()" class="flex-1 py-3 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 rounded-xl">Cancel</button><button onclick="confirmTransfer()" class="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-xl shadow">Transfer</button></div></div></div></div>
+
+        <!-- Bill Modal with Duration & Edit -->
+        <div id="bill-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="bill-modal-content">
+                <h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white" id="bill-modal-title">Add Recurring Bill</h3>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Bill Name</label>
+                        <input type="text" id="bill-name" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="e.g. Rent">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label>
+                        <input type="number" id="bill-amount" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="0.00">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Day (1-31)</label>
+                            <input type="number" id="bill-day" min="1" max="31" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white" placeholder="15">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category</label>
+                            <select id="bill-category" class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white appearance-none"></select>
+                        </div>
+                    </div>
+                    <!-- NEW DURATION SECTION -->
+                    <div class="bg-gray-50 dark:bg-slate-700/50 p-3 rounded-xl border border-gray-100 dark:border-slate-600">
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Duration</label>
+                        <div class="flex gap-4 mb-2">
+                            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                                <input type="radio" name="bill-duration" value="forever" checked onchange="toggleBillDate(this.value)"> Forever
+                            </label>
+                            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                                <input type="radio" name="bill-duration" value="until" onchange="toggleBillDate(this.value)"> Until...
+                            </label>
+                        </div>
+                        <div id="bill-end-date-wrap" class="hidden">
+                            <input type="date" id="bill-end-date" class="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-500 bg-white dark:bg-slate-800 dark:text-white text-sm">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex gap-3">
+                        <button onclick="closeBillModal()" class="flex-1 py-3 text-gray-500 rounded-xl bg-gray-100 dark:bg-slate-700">Cancel</button>
+                        <button onclick="saveBill()" id="bill-save-btn" class="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg">Save Bill</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="pay-bill-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="pay-bill-content"><div class="text-center mb-4"><h3 class="text-xl font-bold text-gray-800 dark:text-white" id="pay-bill-title">Pay Bill</h3></div><div class="space-y-4"><div><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pay From</label><select id="pay-bill-source" class="w-full p-2 border rounded-lg dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm"></select></div><div class="relative"><span class="absolute left-4 top-3 text-gray-500 text-lg">₱</span><input type="number" id="pay-bill-amount" class="w-full pl-8 pr-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 dark:text-white font-bold text-xl"></div><div class="flex gap-3"><button onclick="closePayBillModal()" class="flex-1 py-3 bg-gray-100 dark:bg-slate-700 rounded-xl">Cancel</button><button onclick="confirmPayBill()" class="flex-1 py-3 bg-green-600 text-white font-bold rounded-xl shadow-lg">Confirm</button></div></div></div></div>
+        <div id="tx-options-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-end sm:items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform transition-all translate-y-full sm:translate-y-0 opacity-0" id="tx-options-content"><h3 class="text-lg font-bold mb-4 text-gray-800 dark:text-white text-center">Options</h3><div class="space-y-3"><button onclick="editSelectedTx()" class="w-full py-3 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-semibold rounded-xl flex justify-center gap-2">Edit</button><button onclick="initDeleteTx()" class="w-full py-3 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 font-semibold rounded-xl flex justify-center gap-2">Delete</button><button onclick="closeTxOptions()" class="w-full py-3 text-gray-500 rounded-xl">Cancel</button></div></div></div>
+        <div id="delete-confirm-modal" class="fixed inset-0 bg-black/60 z-60 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-xs rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="delete-confirm-content"><div class="text-center"><h3 class="text-lg font-bold mb-2 dark:text-white">Delete?</h3><div class="flex gap-3"><button onclick="closeDeleteConfirm()" class="flex-1 py-2 bg-gray-100 dark:bg-slate-700 rounded-lg">Cancel</button><button onclick="confirmDeleteTx()" class="flex-1 py-2 bg-red-600 text-white rounded-lg">Delete</button></div></div></div></div>
+        <div id="reset-confirm-modal" class="fixed inset-0 bg-black/60 z-60 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-xs rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="reset-confirm-content"><div class="text-center"><h3 class="text-lg font-bold mb-2 dark:text-white">Reset?</h3><div class="flex gap-3"><button onclick="closeResetConfirm()" class="flex-1 py-2 bg-gray-100 dark:bg-slate-700 rounded-lg">Cancel</button><button onclick="executeResetSettings()" class="flex-1 py-2 bg-yellow-500 text-white rounded-lg">Reset</button></div></div></div></div>
+        <div id="new-cat-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="new-cat-content"><h3 class="text-xl font-bold mb-4 dark:text-white">New Category</h3><div class="space-y-4"><input type="text" id="new-cat-name" class="w-full px-4 py-3 rounded-xl border dark:bg-slate-900 dark:text-white" placeholder="Name"><div class="grid grid-cols-2 gap-4"><input type="text" id="new-cat-icon" value="🏷️" class="w-full px-4 py-3 rounded-xl border dark:bg-slate-900 dark:text-white text-center"><input type="color" id="new-cat-color" value="#3b82f6" class="w-full h-[50px] rounded-xl border p-1"></div><div class="pt-2 flex gap-3"><button onclick="closeNewCatModal()" class="flex-1 py-3 text-gray-500 rounded-xl">Cancel</button><button onclick="saveNewCategory()" class="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg">Save</button></div></div></div></div>
+        <div id="currency-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 transform scale-95 opacity-0 transition-all" id="currency-modal-content"><div class="text-center mb-6"><h3 class="text-xl font-bold dark:text-white">Change Currency?</h3><p class="text-sm text-gray-500 mt-2">Switching to <span id="modal-target-currency" class="font-bold">USD</span>.</p></div><div class="space-y-3"><button onclick="confirmCurrencyChange('all')" class="w-full p-4 bg-blue-600 text-white rounded-xl text-left">Update All History</button><button onclick="confirmCurrencyChange('future')" class="w-full p-4 bg-gray-100 dark:bg-slate-700 dark:text-white rounded-xl text-left">Next Transactions Only</button></div><button onclick="closeCurrencyModal()" class="mt-4 w-full text-center text-gray-400 text-sm py-2">Cancel</button></div></div>
+        <div id="settings-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm"><div class="bg-white dark:bg-slate-800 w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden transform transition-all scale-95 opacity-0 flex flex-col max-h-[85vh]" id="settings-modal-content"><div class="bg-gray-50 dark:bg-slate-700/50 p-4 border-b border-gray-100 dark:border-slate-700 flex justify-between items-center shrink-0"><h3 class="font-bold text-lg text-gray-800 dark:text-white">Settings</h3><button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fas fa-times text-xl"></i></button></div><div class="p-6 space-y-6 overflow-y-auto scroller flex-1"><div class="flex justify-between items-center"><div><p class="font-medium text-gray-800 dark:text-gray-100">Dark Mode</p></div><button onclick="toggleTheme()" id="theme-btn" class="w-12 h-6 bg-gray-300 rounded-full relative transition-colors"><div id="theme-toggle-dot" class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition-transform"></div></button></div><hr class="border-gray-100 dark:border-slate-700"><div><h4 class="font-bold text-sm text-blue-600 dark:text-blue-400 mb-3 uppercase tracking-wider">Safety</h4><div class="flex justify-between items-center mb-4"><div><p class="font-medium text-gray-800 dark:text-gray-100">Confirm Deletion</p></div><button onclick="toggleDeleteConfirm()" id="del-confirm-btn" class="w-12 h-6 bg-blue-600 rounded-full relative transition-colors"><div id="del-confirm-dot" class="w-4 h-4 bg-white rounded-full absolute top-1 translate-x-6 transition-transform"></div></button></div><div id="threshold-container" class="transition-all duration-300 overflow-hidden mb-4" style="max-height: 100px;"><label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Safety Limit: <span id="threshold-val" class="font-bold text-blue-600 dark:text-blue-400">₱0</span></label><input type="range" id="threshold-slider" min="0" max="10000" step="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-slate-700 accent-blue-600" oninput="updateThresholdDisplay(this.value)" onchange="saveSettings()"></div></div><hr class="border-gray-100 dark:border-slate-700"><div><label class="block font-medium text-gray-800 dark:text-gray-100 mb-3">Dashboard View</label><div class="grid grid-cols-3 gap-2"><button onclick="setSummaryMode('health')" id="mode-health" class="p-2 text-sm border rounded-lg">Health</button><button onclick="setSummaryMode('forecast')" id="mode-forecast" class="p-2 text-sm border rounded-lg">Forecast</button><button onclick="setSummaryMode('behavior')" id="mode-behavior" class="p-2 text-sm border rounded-lg">Behavior</button></div></div><hr class="border-gray-100 dark:border-slate-700"><div><label class="block font-medium text-gray-800 dark:text-gray-100 mb-3">History View</label><div class="grid grid-cols-3 gap-2"><button onclick="setHistoryFilter('1d')" id="filter-1d" class="p-2 text-sm border rounded-lg">1 Day</button><button onclick="setHistoryFilter('3d')" id="filter-3d" class="p-2 text-sm border rounded-lg">3 Days</button><button onclick="setHistoryFilter('1w')" id="filter-1w" class="p-2 text-sm border rounded-lg">1 Week</button><button onclick="setHistoryFilter('1m')" id="filter-1m" class="p-2 text-sm border rounded-lg">1 Month</button><button onclick="setHistoryFilter('all')" id="filter-all" class="p-2 text-sm border rounded-lg col-span-2">All Time</button></div></div><hr class="border-gray-100 dark:border-slate-700"><div class="space-y-3"><p class="font-medium text-gray-800 dark:text-gray-100">Data</p><button onclick="exportData()" class="w-full py-3 bg-emerald-50 text-emerald-700 rounded-lg text-sm font-semibold border border-emerald-100">Export Data to Clipboard</button><p class="text-xs text-gray-400 italic">This copies a secure code to your clipboard.</p><div class="flex gap-2"><input type="text" id="import-input" placeholder="Paste code..." class="flex-1 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm dark:text-white"><button onclick="importData()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold">Load</button></div></div></div><div class="p-4 bg-gray-50 dark:bg-slate-800 border-t border-gray-100 dark:border-slate-700 flex flex-col gap-3 shrink-0"><button onclick="saveAndCloseSettings()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-colors">Save Settings</button><button onclick="initResetSettings()" class="w-full py-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 text-sm font-medium transition-colors">Reset to Default Settings</button></div></div></div>
+        
+        <div id="toast" class="fixed bottom-24 left-1/2 transform -translate-x-1/2 bg-gray-800 dark:bg-white text-white dark:text-gray-900 px-5 py-3 rounded-full text-sm opacity-0 transition-opacity pointer-events-none z-50 shadow-lg font-medium">Action Completed</div>
+
+        <!-- Archive Modal -->
+        <div id="archive-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white dark:bg-slate-800 w-full max-w-md h-[80vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col transform transition-all scale-95 opacity-0" id="archive-modal-content">
+                <div class="bg-gray-50 dark:bg-slate-700/50 p-4 border-b border-gray-100 dark:border-slate-700 flex justify-between items-center shrink-0">
+                    <h3 class="font-bold text-lg text-gray-800 dark:text-white" id="archive-title">Archive</h3>
+                    <button onclick="closeArchiveModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fas fa-times text-xl"></i></button>
+                </div>
+                <div class="p-4 overflow-y-auto scroller flex-1" id="archive-list"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const state = {
+            currencyCode: 'PHP', currencySymbol: '₱', transactions: [], privacyMode: false,
+            customCategories: { expense: [], income: [] }, bills: [], accounts: [],
+            settings: { darkMode: false, historyFilter: 'all', confirmDelete: true, deleteThreshold: 0, summaryMode: 'health' },
+            editingId: null, selectedTxId: null, payingBillId: null, viewingAccountId: null, categoryMap: {},
+            editingBillId: null 
+        };
+        let pendingCurrency = { code: '', symbol: '' };
+        let currentType = 'expense';
+
+        const defaultCategories = { expense: [{val:'Food',label:'🍔 Food',color:'#ef4444'},{val:'Transport',label:'🚕 Transport',color:'#f59e0b'},{val:'Shopping',label:'🛍️ Shopping',color:'#ec4899'},{val:'Utilities',label:'💡 Utilities',color:'#3b82f6'},{val:'Health',label:'💊 Health',color:'#10b981'},{val:'Entertainment',label:'🎬 Fun',color:'#8b5cf6'},{val:'Other',label:'📝 Other',color:'#64748b'}], income: [{val:'Salary',label:'💰 Salary',color:'#10b981'},{val:'Business',label:'💼 Business',color:'#3b82f6'},{val:'Gift',label:'🎁 Gift',color:'#ec4899'}] };
+        const keywordMap = {'food':['jollibee','mcdo','burger'],'transport':['uber','grab','gas'],'shopping':['lazada','mall'],'utilities':['meralco','bill'],'health':['meds'],'salary':['sweldo','pay']};
+
+        // --- CORE HELPER FUNCTIONS (DEFINED FIRST) ---
+
+        function generateDefaultAccounts() {
+            state.accounts = [];
+        }
+
+        function generateMockData(){
+            state.transactions = [];
+            state.bills = [];
+            saveState();
+        }
+
+        function saveState() { localStorage.setItem('walletApp_v4_1_1', JSON.stringify({...state, editingId:null, selectedTxId:null, payingBillId:null, viewingAccountId:null, editingBillId: null})); }
+
+        function showToast(m){
+            let t = document.getElementById('toast');
+            if (!t) {
+                t = document.createElement('div');
+                t.id = 'toast';
+                t.className = 'fixed bottom-24 left-1/2 transform -translate-x-1/2 bg-gray-800 dark:bg-white text-white dark:text-gray-900 px-5 py-3 rounded-full text-sm opacity-0 transition-opacity pointer-events-none z-50 shadow-lg font-medium';
+                document.body.appendChild(t);
+            }
+            t.innerText = m;
+            t.classList.remove('opacity-0');
+            setTimeout(() => {
+                if(t) t.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        // --- CORE FUNCTIONS (Hoisted) ---
+
+        function updateUI(){
+            let assets = 0, liabilities = 0;
+            state.accounts.forEach(a => { 
+                if(a.type === 'credit') liabilities += a.balance; 
+                else assets += a.balance; 
+            });
+            const netWorth = assets - liabilities;
+            
+            let totalInc = 0, totalExp = 0;
+            state.transactions.forEach(t => {
+                if(t.isIncome) totalInc += t.amount;
+                else totalExp += t.amount;
+            });
+            
+            document.getElementById('display-balance').innerText = state.privacyMode ? "****" : (netWorth).toLocaleString('en-US', {minimumFractionDigits:2});
+            document.getElementById('privacy-icon').className = state.privacyMode ? "fas fa-eye-slash" : "fas fa-eye";
+            document.getElementById('summary-income').innerText = `${state.currencySymbol}${totalInc.toLocaleString()}`;
+            document.getElementById('summary-expense').innerText = `${state.currencySymbol}${totalExp.toLocaleString()}`;
+            document.getElementById('currency-symbol-main').innerText = state.currencySymbol;
+            document.getElementById('add-currency-symbol').innerText = state.currencySymbol;
+            document.getElementById('current-currency-code').innerText = state.currencyCode;
+            
+            renderTransactions(); 
+            renderBills(); 
+            renderAccounts(); 
+            populateAccountSelects();
+            
+            if (document.getElementById('archive-container')) renderArchive();
+        }
+
+        function applyTheme(){
+            const h=document.documentElement,b=document.getElementById('theme-btn'),d=document.getElementById('theme-toggle-dot');
+            if(state.settings.darkMode){
+                h.classList.add('dark');
+                if(b) b.classList.replace('bg-gray-300','bg-blue-600');
+                if(d) d.classList.replace('left-1','translate-x-6');
+            } else {
+                h.classList.remove('dark');
+                if(b) b.classList.replace('bg-blue-600','bg-gray-300');
+                if(d) d.classList.replace('translate-x-6','left-1');
+            }
+        }
+
+        function updateHistoryUI(){
+             ['1d','3d','1w','1m','all'].forEach(k=>document.getElementById(`filter-${k}`).className="p-2 text-sm border rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 dark:border-slate-600 dark:text-gray-300 "+(k==='all'?'col-span-2':''));
+             document.getElementById(`filter-${state.settings.historyFilter}`).className+=" bg-blue-600 text-white border-blue-600";
+             document.getElementById('history-filter-label').innerText=`Showing: ${state.settings.historyFilter}`
+        }
+
+        function switchTab(t){
+            document.querySelectorAll('.nav-btn').forEach(b=>{ 
+                b.classList.remove('text-blue-600','dark:text-blue-400'); 
+                b.classList.add('text-gray-400','dark:text-gray-500'); 
+            });
+            const btn = document.getElementById(`nav-${t}`);
+            if(btn) { 
+                btn.classList.remove('text-gray-400','dark:text-gray-500'); 
+                btn.classList.add('text-blue-600','dark:text-blue-400'); 
+            }
+            
+            document.querySelectorAll('.view-section').forEach(e=>e.classList.remove('active'));
+            document.getElementById(`view-${t}`).classList.add('active');
+            
+            if(t==='status'){ 
+                renderSummaryStats(); 
+                document.getElementById('chart-container').classList.add('hidden','opacity-0'); 
+                document.getElementById('btn-show-chart').classList.remove('hidden'); 
+                renderArchive(); 
+            }
+            if(t==='accounts'){ renderAccounts(); }
+            if(t==='bills'){ renderBills(); }
+            if(t==='home'){ renderTransactions(); }
+            if(t==='account-details') { 
+                const navAcc = document.getElementById('nav-accounts');
+                if(navAcc) {
+                   navAcc.classList.remove('text-gray-400','dark:text-gray-500');
+                   navAcc.classList.add('text-blue-600','dark:text-blue-400'); 
+                }
+            }
+        }
+
+        // --- INIT FUNCTION ---
+        function init() {
+            const s = localStorage.getItem('walletApp_v4_1_1'); 
+            if (s) { 
+                const p = JSON.parse(s); 
+                Object.assign(state, p);
+                if(!state.accounts || state.accounts.length === 0) generateDefaultAccounts();
+            } else if (localStorage.getItem('walletApp_v4_1_0')) {
+                const p = JSON.parse(localStorage.getItem('walletApp_v4_1_0'));
+                Object.assign(state, p);
+                generateDefaultAccounts();
+            } else { generateMockData(); generateDefaultAccounts(); }
+            
+            applyTheme(); 
+            updateHistoryUI(); 
+            updateDeleteSettingsUI(); 
+            updateSummarySettingsUI(); 
+            setTxType('expense'); 
+            updateUI();
+            
+            document.getElementById('inp-date').valueAsDate = new Date();
+        }
+
+        // --- REST OF FUNCTIONS ---
+
+        function renderTransactions() {
+            const c=document.getElementById('transaction-list'); c.innerHTML='';
+            const now=new Date(); let cut=null;
+            if(state.settings.historyFilter==='1d')cut=new Date(now.setDate(now.getDate()-1));
+            else if(state.settings.historyFilter==='3d')cut=new Date(now.setDate(now.getDate()-3));
+            else if(state.settings.historyFilter==='1w')cut=new Date(now.setDate(now.getDate()-7));
+            else if(state.settings.historyFilter==='1m')cut=new Date(now.setMonth(now.getMonth()-1));
+            let txs=state.transactions; if(cut)txs=txs.filter(t=>new Date(t.date)>=cut);
+            if(txs.length===0){c.innerHTML=`<div class="text-center py-10 text-gray-400 dark:text-gray-500"><p>No transactions</p></div>`;return}
+            txs.forEach(t=>{
+                const el=document.createElement('div');
+                el.onclick=()=>openTxOptions(t.id);
+                el.className="flex items-center justify-between p-4 bg-white dark:bg-slate-700 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-600 cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-600 transition-colors";
+                el.innerHTML=`<div class="flex items-center gap-4"><div class="w-12 h-12 rounded-full flex items-center justify-center ${t.isIncome?'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400':'bg-blue-50 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400'}"><i class="fas fa-tag"></i></div><div><h4 class="font-bold text-gray-800 dark:text-white">${t.type}</h4><p class="text-xs text-gray-400 dark:text-gray-400 font-medium">${t.category} • ${new Date(t.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</p></div></div><div class="font-mono font-bold ${t.isIncome?'text-green-600 dark:text-green-400':'text-gray-800 dark:text-gray-200'}">${t.isIncome?'+':'-'}${t.currency||state.currencySymbol}${t.amount.toFixed(2)}</div>`;
+                c.appendChild(el);
+            });
+        }
+        function togglePrivacy(){state.privacyMode=!state.privacyMode;saveState();updateUI()}
+        function openTxOptions(id){state.selectedTxId=id;const m=document.getElementById('tx-options-modal');m.classList.remove('hidden');setTimeout(()=>m.querySelector('div').classList.remove('translate-y-full','opacity-0'),10)}
+        function closeTxOptions(){const m=document.getElementById('tx-options-modal');m.querySelector('div').classList.add('translate-y-full','opacity-0');setTimeout(()=>m.classList.add('hidden'),200)}
+        function editSelectedTx(){const t=state.transactions.find(x=>x.id===state.selectedTxId);if(!t)return;closeTxOptions();state.editingId=t.id;document.getElementById('inp-amount').value=t.amount;document.getElementById('inp-desc').value=t.type;setTxType(t.isIncome?'income':'expense');document.getElementById('inp-category').value=t.category;document.getElementById('form-title').innerText="Edit Transaction";document.getElementById('submit-btn').innerText="Update";document.getElementById('cancel-edit-btn').classList.remove('hidden');switchTab('add')}
+        function initDeleteTx(){closeTxOptions();const t=state.transactions.find(x=>x.id===state.selectedTxId);if(!t)return;if(state.settings.confirmDelete&&t.amount>state.settings.deleteThreshold){const m=document.getElementById('delete-confirm-modal');m.querySelector('button.bg-red-600').onclick=confirmDeleteTx;m.classList.remove('hidden');setTimeout(()=>m.querySelector('div').classList.replace('opacity-0','opacity-100'),10)}else{confirmDeleteTx()}}
+        function confirmDeleteTx(){state.transactions=state.transactions.filter(t=>t.id!==state.selectedTxId);saveState();updateUI();closeDeleteConfirm();showToast("Deleted")}
+        function closeDeleteConfirm(){const m=document.getElementById('delete-confirm-modal');m.querySelector('div').classList.replace('opacity-100','opacity-0');setTimeout(()=>m.classList.add('hidden'),200)}
+        function cancelEditMode(){state.editingId=null;document.getElementById('inp-amount').value='';document.getElementById('inp-desc').value='';setTxType('expense');document.getElementById('form-title').innerText="New Transaction";document.getElementById('submit-btn').innerText="Add Transaction";document.getElementById('cancel-edit-btn').classList.add('hidden');switchTab('home')}
+        function checkCustomCategory(v){if(v==='CREATE_NEW'){openNewCatModal();document.getElementById('inp-category').value=defaultCategories[currentType][0].val}}
+        function openNewCatModal(){document.getElementById('new-cat-modal').classList.remove('hidden');setTimeout(()=>document.getElementById('new-cat-content').classList.remove('scale-95','opacity-0'),10)}
+        function closeNewCatModal(){const c=document.getElementById('new-cat-content');c.classList.add('scale-95','opacity-0');setTimeout(()=>document.getElementById('new-cat-modal').classList.add('hidden'),200)}
+        function saveNewCategory(){const n=document.getElementById('new-cat-name').value.trim(),i=document.getElementById('new-cat-icon').value.trim()||'🏷️',c=document.getElementById('new-cat-color').value;if(!n)return showToast("Name req");state.customCategories[currentType].push({val:n,label:`${i} ${n}`,color:c,isCustom:true});saveState();setTxType(currentType);document.getElementById('inp-category').value=n;closeNewCatModal();showToast("Created!")}
+        function getCategoryColor(n){for(const t of['expense','income']){let f=defaultCategories[t].find(c=>c.val===n);if(f)return f.color}for(const t of['expense','income']){let f=state.customCategories[t].find(c=>c.val===n);if(f)return f.color}return'#94a3b8'}
+        function toggleSettings(){const m=document.getElementById('settings-modal'),c=m.querySelector('div');if(m.classList.contains('hidden')){m.classList.remove('hidden');setTimeout(()=>{c.classList.remove('scale-95','opacity-0');c.classList.add('scale-100','opacity-100')},10)}else{c.classList.remove('scale-100','opacity-100');c.classList.add('scale-95','opacity-0');setTimeout(()=>m.classList.add('hidden'),200)}}
+        function toggleTheme(){state.settings.darkMode=!state.settings.darkMode;applyTheme();saveState()}
+        function saveSettings(){saveState()}
+        function saveAndCloseSettings(){saveState();toggleSettings();showToast("Saved")}
+        function initResetSettings(){const m=document.getElementById('reset-confirm-modal');m.classList.remove('hidden');setTimeout(()=>m.querySelector('div').classList.remove('scale-95','opacity-0'),10)}
+        function closeResetConfirm(){const m=document.getElementById('reset-confirm-modal');m.querySelector('div').classList.add('scale-95','opacity-0');setTimeout(()=>m.classList.add('hidden'),200)}
+        function executeResetSettings(){state.settings={darkMode:false,historyFilter:'all',confirmDelete:true,deleteThreshold:0,summaryMode:'health'};applyTheme();updateHistoryUI();updateDeleteSettingsUI();updateSummarySettingsUI();saveState();closeResetConfirm();showToast("Reset Done")}
+        function setHistoryFilter(v){state.settings.historyFilter=v;saveState();updateHistoryUI();updateUI()}
+        function toggleDeleteConfirm(){state.settings.confirmDelete=!state.settings.confirmDelete;saveState();updateDeleteSettingsUI()}
+        function updateThresholdDisplay(v){state.settings.deleteThreshold=parseInt(v);document.getElementById('threshold-val').innerText=v==0?"All":`${state.currencySymbol}${parseInt(v).toLocaleString()}`}
+        function updateDeleteSettingsUI(){const b=document.getElementById('del-confirm-btn'),d=document.getElementById('del-confirm-dot');if(state.settings.confirmDelete){b.classList.replace('bg-gray-300','bg-blue-600');d.classList.replace('left-1','translate-x-6')}else{b.classList.replace('bg-blue-600','bg-gray-300');d.classList.replace('translate-x-6','left-1')}document.getElementById('threshold-slider').value=state.settings.deleteThreshold;updateThresholdDisplay(state.settings.deleteThreshold)}
+        function exportData(){try{const jsonString=JSON.stringify(state);const dataStr=btoa(unescape(encodeURIComponent(jsonString)));const textarea=document.createElement('textarea');textarea.value=dataStr;textarea.style.position='fixed';textarea.style.left='-9999px';document.body.appendChild(textarea);textarea.select();document.execCommand('copy');document.body.removeChild(textarea);showToast("Data Copied to Clipboard!")}catch(err){console.error("Export failed:",err);showToast("Export Failed. Check permissions.")}}
+        function importData(){try{const val=document.getElementById('import-input').value.trim();if(!val)return;const jsonString=decodeURIComponent(escape(atob(val)));const n=JSON.parse(jsonString);state.currencyCode=n.currencyCode;state.transactions=n.transactions;state.customCategories=n.customCategories;state.settings=n.settings;state.bills=n.bills||[];state.accounts=n.accounts||[];saveState();init();toggleSettings();showToast("Imported!")}catch(e){console.error(e);showToast("Invalid Import Code")}}
+        function toggleCurrencyDropdown(){document.getElementById('currency-dropdown').classList.toggle('hidden')}
+        function initiateCurrencyChange(c,s){toggleCurrencyDropdown();pendingCurrency={code:c,symbol:s};document.getElementById('modal-target-currency').innerText=c;document.getElementById('currency-modal').classList.remove('hidden');setTimeout(() => { document.getElementById('currency-modal-content').classList.remove('scale-95', 'opacity-0'); document.getElementById('currency-modal-content').classList.add('scale-100', 'opacity-100');}, 10);}
+        function closeCurrencyModal(){const m = document.getElementById('currency-modal'); document.getElementById('currency-modal-content').classList.remove('scale-100', 'opacity-100'); document.getElementById('currency-modal-content').classList.add('scale-95', 'opacity-0'); setTimeout(() => m.classList.add('hidden'), 200);}
+        function confirmCurrencyChange(m){state.currencyCode=pendingCurrency.code;state.currencySymbol=pendingCurrency.symbol;if(m==='all')state.transactions=state.transactions.map(t=>({...t,currency:pendingCurrency.symbol}));saveState();updateUI();closeCurrencyModal()}
+        function setSummaryMode(mode){state.settings.summaryMode=mode;saveState();updateSummarySettingsUI();if(document.getElementById('view-status').classList.contains('active')){renderSummaryStats()}}
+        function toggleChart(){document.getElementById('btn-show-chart').classList.add('hidden');const c=document.getElementById('chart-container');c.classList.remove('hidden');setTimeout(()=>{c.classList.remove('opacity-0');renderPieChart()},50)}
+        function renderPieChart(){const ex=state.transactions.filter(t=>!t.isIncome),tot=ex.reduce((s,t)=>s+t.amount,0);document.getElementById('pie-total').innerText=`${state.currencySymbol}${tot.toLocaleString()}`;if(tot===0){document.getElementById('expense-pie-chart').style.background='conic-gradient(#e2e8f0 0% 100%)';return}const b={};ex.forEach(t=>b[t.category]=(b[t.category]||0)+t.amount);let g=[],d=0;const l=document.getElementById('expense-legend');l.innerHTML='';Object.entries(b).sort((a,b)=>b[1]-a[1]).forEach(([c,a])=>{const p=(a/tot)*360,cl=getCategoryColor(c);g.push(`${cl} ${d}deg ${d+p}deg`);d+=p;const pct=((a/tot)*100).toFixed(1);l.innerHTML+=`<div class="flex justify-between items-center p-3 bg-gray-50 dark:bg-slate-700 rounded-lg dark:text-white transition-colors"><div class="flex items-center gap-3"><div class="w-3 h-3 rounded-full" style="background:${cl}"></div><span class="text-sm font-medium">${c}</span></div><div class="text-right"><p class="text-sm font-bold">${state.currencySymbol}${a.toLocaleString()}</p><p class="text-xs text-gray-400">${pct}%</p></div></div>`});document.getElementById('expense-pie-chart').style.background=`conic-gradient(${g.join(', ')})`;document.getElementById('expense-legend').innerHTML=l.innerHTML}
+        function openAddBillModal() {
+            state.editingBillId = null;
+            document.getElementById('bill-modal-title').innerText = "Add Recurring Bill";
+            document.getElementById('bill-save-btn').innerText = "Save Bill";
+            document.getElementById('bill-name').value = '';
+            document.getElementById('bill-amount').value = '';
+            document.getElementById('bill-day').value = new Date().getDate();
+            const radios = document.getElementsByName('bill-duration');
+            radios[0].checked = true; toggleBillDate('forever');
+            const s = document.getElementById('bill-category'); s.innerHTML='';
+            defaultCategories['expense'].forEach(o=>s.add(new Option(o.label,o.val)));
+            if(state.customCategories['expense']?.length){ const g=document.createElement('optgroup'); g.label="Custom"; state.customCategories['expense'].forEach(o=>g.add(new Option(o.label,o.val))); s.add(g); }
+            const m = document.getElementById('bill-modal'); m.classList.remove('hidden');
+            setTimeout(()=>document.getElementById('bill-modal-content').classList.remove('scale-95','opacity-0'),10);
+        }
+        function closeBillModal() {
+            const m = document.getElementById('bill-modal'); document.getElementById('bill-modal-content').classList.add('scale-95','opacity-0');
+            setTimeout(() => {
+                m.classList.add('hidden');
+                state.editingBillId = null;
+                document.getElementById('bill-name').value = '';
+                document.getElementById('bill-amount').value = '';
+                document.getElementById('bill-modal-title').innerText = "Add Recurring Bill";
+                document.getElementById('bill-save-btn').innerText = "Save Bill";
+            }, 200);
+        }
+        function saveBill() {
+            const name = document.getElementById('bill-name').value;
+            const amt = parseFloat(document.getElementById('bill-amount').value);
+            const day = parseInt(document.getElementById('bill-day').value);
+            const cat = document.getElementById('bill-category').value;
+            const duration = document.querySelector('input[name="bill-duration"]:checked').value;
+            let endDate = null;
+            if (duration === 'until') {
+                endDate = document.getElementById('bill-end-date').value;
+                if (!endDate) return showToast("Select End Date");
+            }
+            if(!name || !amt || !day) return showToast("Please fill all fields");
+            if (state.editingBillId) {
+                const index = state.bills.findIndex(b => b.id === state.editingBillId);
+                if (index > -1) {
+                    state.bills[index] = { ...state.bills[index], name: name, amount: amt, dueDay: day, category: cat, endDate: endDate };
+                    showToast("Bill Updated");
+                }
+            } else {
+                state.bills.push({ id: Date.now(), name: name, amount: amt, dueDay: day, category: cat, lastPaid: null, endDate: endDate });
+                showToast("Bill Added");
+            }
+            saveState(); closeBillModal(); updateUI();
+        }
+        function initiatePayBill(id) {
+            state.payingBillId = id;
+            const bill = state.bills.find(b => b.id === id);
+            document.getElementById('pay-bill-title').innerText = `Pay ${bill.name}`;
+            document.getElementById('pay-bill-amount').value = bill.amount;
+            populateAccountSelects(); 
+            const m = document.getElementById('pay-bill-modal'); m.classList.remove('hidden');
+            setTimeout(()=>document.getElementById('pay-bill-content').classList.remove('scale-95','opacity-0'),10);
+        }
+        function closePayBillModal() { const m = document.getElementById('pay-bill-modal'); document.getElementById('pay-bill-content').classList.add('scale-95','opacity-0'); setTimeout(()=>m.classList.add('hidden'),200); }
+        function confirmPayBill() {
+            const amt = parseFloat(document.getElementById('pay-bill-amount').value);
+            const sourceId = parseInt(document.getElementById('pay-bill-source').value);
+            const billIndex = state.bills.findIndex(b => b.id === state.payingBillId);
+            const bill = state.bills[billIndex];
+            if(!amt) return showToast("Invalid Amount");
+            let sourceAcc = null; if (!isNaN(sourceId)) { sourceAcc = state.accounts.find(a => a.id === sourceId); }
+            if (sourceAcc) { if (sourceAcc.type === 'credit') { sourceAcc.balance += amt; } else { sourceAcc.balance -= amt; } }
+            state.transactions.unshift({ id: Date.now(), type: `Bill: ${bill.name}`, category: bill.category, amount: amt, isIncome: false, accountId: sourceId || null, currency: state.currencySymbol, date: new Date().toISOString() });
+            state.bills[billIndex].lastPaid = new Date().toISOString();
+            saveState(); closePayBillModal(); updateUI(); showToast("Bill Paid & Recorded");
+        }
+        function deleteBill(id) {
+            if(confirm("Delete this recurring bill?")) {
+                state.bills = state.bills.filter(b => b.id !== id);
+                saveState(); updateUI();
+            }
+        }
+        function toggleYear(y){const b=document.getElementById(`year-${y}`),i=document.getElementById(`icon-${y}`);if(b.classList.contains('hidden')){b.classList.remove('hidden');i.style.transform='rotate(180deg)'}else{b.classList.add('hidden');i.style.transform='rotate(0deg)'}}
+        function openArchiveMonth(y,m,txs){const md=document.getElementById('archive-modal'),l=document.getElementById('archive-list');document.getElementById('archive-title').innerText=`${m} ${y}`;l.innerHTML='';txs.sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(t=>{const e=document.createElement('div');e.className="flex justify-between items-center p-3 mb-2 bg-gray-50 dark:bg-slate-700 rounded-lg";e.innerHTML=`<div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full flex items-center justify-center ${t.isIncome?'bg-green-100 text-green-600':'bg-blue-100 text-blue-600'} text-xs"><i class="fas fa-tag"></i></div><div><p class="font-bold text-sm text-gray-800 dark:text-white">${t.type}</p><p class="text-[10px] text-gray-400">${new Date(t.date).toLocaleDateString()}</p></div></div><span class="font-mono font-bold text-sm ${t.isIncome?'text-green-600':'text-gray-800 dark:text-gray-300'}">${t.isIncome?'+':'-'}${t.amount.toFixed(2)}</span>`;l.appendChild(e)});md.classList.remove('hidden');setTimeout(()=>document.getElementById('archive-modal-content').classList.remove('scale-95','opacity-0'),10)}
+        function closeArchiveModal(){const m=document.getElementById('archive-modal-content');m.classList.add('scale-95','opacity-0');setTimeout(()=>document.getElementById('archive-modal').classList.add('hidden'),200)}
+        function openAddAccountModal() { document.getElementById('acc-name').value = ''; document.getElementById('acc-balance').value = ''; document.getElementById('acc-type').value = 'cash'; toggleCreditLimitField('cash'); const m = document.getElementById('add-account-modal'); m.classList.remove('hidden'); setTimeout(()=>document.getElementById('add-account-content').classList.remove('scale-95','opacity-0'),10); }
+        function closeAddAccountModal() { const m = document.getElementById('add-account-modal'); document.getElementById('add-account-content').classList.add('scale-95','opacity-0'); setTimeout(()=>m.classList.add('hidden'),200); }
+        function saveNewAccount() { const name = document.getElementById('acc-name').value; const bal = parseFloat(document.getElementById('acc-balance').value) || 0; const type = document.getElementById('acc-type').value; const limit = parseFloat(document.getElementById('acc-limit').value) || 0; if(!name) return; const newAcc = { id: Date.now(), name, type, balance: bal }; if(type === 'credit') newAcc.limit = limit; state.accounts.push(newAcc); saveState(); closeAddAccountModal(); updateUI(); showToast("Account Created"); }
+        function openTransferModal() { populateAccountSelects(); const m = document.getElementById('transfer-modal'); m.classList.remove('hidden'); setTimeout(()=>document.getElementById('transfer-content').classList.remove('scale-95','opacity-0'),10); }
+        function closeTransferModal() { const m = document.getElementById('transfer-modal'); document.getElementById('transfer-content').classList.add('scale-95','opacity-0'); setTimeout(()=>m.classList.add('hidden'),200); }
+        function confirmTransfer() { const fromId = parseInt(document.getElementById('trans-from').value); const toId = parseInt(document.getElementById('trans-to').value); const amt = parseFloat(document.getElementById('trans-amount').value); if(fromId === toId) return showToast("Select distinct accounts"); if(!amt || amt <= 0) return showToast("Invalid amount"); const fromAcc = state.accounts.find(a => a.id === fromId); const toAcc = state.accounts.find(a => a.id === toId); if(fromAcc.type === 'credit') fromAcc.balance += amt; else fromAcc.balance -= amt; if(toAcc.type === 'credit') toAcc.balance -= amt; else toAcc.balance += amt; state.transactions.unshift({ id: Date.now(), type: `Transfer to ${toAcc.name}`, category: "Other", amount: amt, isIncome: false, accountId: fromId, currency: state.currencySymbol, date: new Date().toISOString() }); state.transactions.unshift({ id: Date.now() + 1, type: `Transfer from ${fromAcc.name}`, category: "Other", amount: amt, isIncome: true, accountId: toId, currency: state.currencySymbol, date: new Date().toISOString() }); saveState(); closeTransferModal(); updateUI(); showToast("Transfer Successful"); }
+        function openEditAccountModal() { const acc = state.accounts.find(a => a.id === state.viewingAccountId); if(!acc) return; document.getElementById('edit-acc-name').value = acc.name; document.getElementById('edit-acc-balance').value = acc.balance; const limitField = document.getElementById('edit-acc-limit-field'); const limitInp = document.getElementById('edit-acc-limit'); if(acc.type === 'credit') { limitField.classList.remove('hidden'); limitInp.value = acc.limit || 0; } else { limitField.classList.add('hidden'); } const m = document.getElementById('edit-account-modal'); m.classList.remove('hidden'); setTimeout(()=>document.getElementById('edit-account-content').classList.remove('scale-95','opacity-0'),10); }
+        function closeEditAccountModal() { const m = document.getElementById('edit-account-modal'); document.getElementById('edit-account-content').classList.add('scale-95','opacity-0'); setTimeout(()=>m.classList.add('hidden'),200); }
+        function saveAccountEdits() { const name = document.getElementById('edit-acc-name').value; const bal = parseFloat(document.getElementById('edit-acc-balance').value); const limit = parseFloat(document.getElementById('edit-acc-limit').value) || 0; const acc = state.accounts.find(a => a.id === state.viewingAccountId); if(acc) { acc.name = name; acc.balance = bal; if(acc.type === 'credit') acc.limit = limit; saveState(); updateUI(); openAccountDetails(state.viewingAccountId); closeEditAccountModal(); showToast("Account Updated"); } }
+        function prefillAddTransaction(type) { setTxType(type); document.getElementById('inp-account').value = state.viewingAccountId; switchTab('add'); }
+        function prefillAddInterest() { setTxType('income'); document.getElementById('inp-desc').value = "Interest Earned"; document.getElementById('inp-category').value = "Other"; document.getElementById('inp-account').value = state.viewingAccountId; switchTab('add'); }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
